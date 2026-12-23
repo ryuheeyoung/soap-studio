@@ -1,17 +1,23 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Search } from "lucide-react";
-import type { Recipe } from "@soap-studio/types";
-import { DIFFICULTY_LABELS } from "@soap-studio/types";
-import { Badge, Card } from "@soap-studio/ui";
-import AddToSessionButton from "@/components/recipes/AddToSessionButton";
+import { useState } from 'react';
 
-// 제조 방식 배지 레이블
-const PROCESS_LABEL: Record<Recipe["processType"], string> = {
-  mp: "M&P",
-  cp: "CP",
-  hp: "HP",
+import { Search } from 'lucide-react';
+
+import { DIFFICULTY_LABELS } from '@soap-studio/types';
+
+import AddToSessionButton from '@/components/recipes/AddToSessionButton';
+
+import type { Recipe } from '@soap-studio/types';
+
+// 제조 방식 배지 레이블 및 16비트 색상
+const PROCESS_STYLE: Record<
+  Recipe['processType'],
+  { label: string; className: string }
+> = {
+  mp: { label: 'MP', className: 'bg-[#EC4899] text-[#FFFDF7]' },
+  cp: { label: 'CP', className: 'bg-[#7C3AED] text-[#FFFDF7]' },
+  hp: { label: 'HP', className: 'bg-[#D97706] text-[#FFFDF7]' },
 };
 
 interface Props {
@@ -20,12 +26,12 @@ interface Props {
 
 /**
  * @component
- * @description 레시피 목록 클라이언트 필터. 이름 검색 → 카드 목록으로 표시
+ * @description 레시피 목록 클라이언트 필터. 이름 검색 → 16비트 마도서 카드 목록으로 표시
  * @param {Recipe[]} props.recipes - 전체 레시피 목록
  */
 export default function RecipesFilter({ recipes }: Props) {
   // 이름 검색어
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState('');
 
   const trimmed = query.trim().toLowerCase();
   const filtered = trimmed
@@ -33,59 +39,75 @@ export default function RecipesFilter({ recipes }: Props) {
     : recipes;
 
   if (recipes.length === 0) {
-    return <p className="text-sm text-zinc-500">등록된 레시피가 없어요.</p>;
+    return (
+      <div className="px-box p-6 text-center text-xs text-[#7A5641]">
+        등록된 레시피가 없어요.
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       {/* 검색 입력 */}
       <div className="relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <Search
+          size={14}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7A5641]"
+        />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="레시피 이름 검색"
-          className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-8 pr-3 text-sm outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500"
+          placeholder="레시피 이름 검색..."
+          className="px-input w-full py-2 pl-8 pr-3 text-xs text-[#3A2518] placeholder-[#A18468]"
         />
       </div>
 
       {/* 결과 없음 */}
       {filtered.length === 0 && (
-        <p className="text-sm text-zinc-400">&apos;{query}&apos; 검색 결과가 없어요.</p>
+        <div className="px-box p-5 text-center text-xs text-[#7A5641]">
+          &apos;{query}&apos; 검색 결과가 없어요.
+        </div>
       )}
 
       {/* 카드 목록 */}
       {filtered.length > 0 && (
         <ul className="flex flex-col gap-3">
-          {filtered.map((recipe) => (
-            <li key={recipe.id}>
-              <Card className="p-4">
-                <div className="mb-1 flex items-center gap-2">
-                  <Badge variant={recipe.processType}>
-                    {PROCESS_LABEL[recipe.processType]}
-                  </Badge>
-                  <span className="text-xs text-zinc-500">{recipe.productType}</span>
+          {filtered.map((recipe) => {
+            const process = PROCESS_STYLE[recipe.processType];
+            return (
+              <li key={recipe.id} className="px-box p-3.5">
+                <div className="mb-1 flex items-center gap-1.5">
+                  <span
+                    className={`border border-[#3A2518] px-1.5 py-0.5 text-[10px] font-bold ${process.className}`}
+                  >
+                    {process.label}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#7A5641]">
+                    {recipe.productType}
+                  </span>
+                  {recipe.difficulty && (
+                    <span className="ml-auto text-[11px] font-bold text-[#D97706]">
+                      ★ {DIFFICULTY_LABELS[recipe.difficulty]}
+                    </span>
+                  )}
                 </div>
-                <p className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
+
+                <p className="text-sm font-bold text-[#3A2518]">
                   {recipe.name}
                 </p>
+
                 {recipe.catchphrase && (
-                  <p className="mt-0.5 text-sm text-zinc-500 line-clamp-1">
+                  <p className="mt-0.5 line-clamp-1 text-xs text-[#7A5641]">
                     {recipe.catchphrase}
                   </p>
                 )}
-                <div className="mt-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-500">
+
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-[#D6C2A3] pt-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#5C3D2E]">
                     <span>{recipe.batchSize}g</span>
                     <span>·</span>
                     <span>재료 {recipe.ingredients.length}가지</span>
-                    {recipe.difficulty && (
-                      <>
-                        <span>·</span>
-                        <span>{DIFFICULTY_LABELS[recipe.difficulty]}</span>
-                      </>
-                    )}
                   </div>
                   <AddToSessionButton
                     recipeId={recipe.id}
@@ -93,9 +115,9 @@ export default function RecipesFilter({ recipes }: Props) {
                     batchSize={recipe.batchSize}
                   />
                 </div>
-              </Card>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

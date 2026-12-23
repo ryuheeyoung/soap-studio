@@ -4,8 +4,8 @@
   "description": "수제비누 레시피 & 재료 관리 어드민",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#18181b",
+  "background_color": "#5C3D2E",
+  "theme_color": "#5C3D2E",
   "orientation": "portrait",
   "icons": [
     {

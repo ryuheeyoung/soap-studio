@@ -1,12 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 
 import { Check, Copy, Trash2, X } from 'lucide-react';
 
 import { INGREDIENT_CATEGORY_LABELS } from '@soap-studio/types';
-import { Button, Card, Stepper } from '@soap-studio/ui';
 
+import {
+  DEFAULT_VISIBLE_MOLD_COUNT,
+  MIN_STANDARD_MOLD_WEIGHT,
+} from '@/constants/mold';
 import { calculateRequirements, filterMoldsForRecipe } from '@/lib/calculate';
 import { useSessionStore } from '@/stores/session';
 
@@ -25,7 +29,7 @@ interface Props {
 
 /**
  * @component
- * @description 현재 세션에 담긴 레시피 목록 패널. 배율 조정, 삭제, 재료 소요량 및 추천 몰드를 카드 내에 표시
+ * @description 현재 조합대 세션에 담긴 레시피 목록 패널. 배율 조정, 삭제, 재료 소요량 및 추천 몰드를 16비트 카드 내에 표시
  * @param {Recipe[]} props.recipes - 전체 레시피 데이터
  * @param {Ingredient[]} props.ingredients - 전체 재료 데이터 (재고 포함)
  * @param {Mold[]} props.molds - 전체 몰드 목록
@@ -41,9 +45,17 @@ export default function SessionPanel({ recipes, ingredients, molds }: Props) {
   } = useSessionStore();
   // 소요량 복사 완료 상태
   const [copied, setCopied] = useState(false);
-  // 레시피별 선택된 몰드 ID
+  // 레시피별 수동 몰드 선택 (undefined = 기본 moldId 자동 적용, null = 명시적 해제)
   const [moldSelections, setMoldSelections] = useState<
-    Record<string, string | null>
+    Record<string, string | null | undefined>
+  >({});
+  // 레시피별 몰드 전체 펼침 여부
+  const [expandedMolds, setExpandedMolds] = useState<Record<string, boolean>>(
+    {},
+  );
+  // 레시피별 소형 몰드(70g 미만) 포함 여부
+  const [includeSmallMolds, setIncludeSmallMolds] = useState<
+    Record<string, boolean>
   >({});
   // "recipeId:ingredientId" → 범위 재료 편집 중 임시 문자열 (빈값·중간값 허용)
   const [editingAmounts, setEditingAmounts] = useState<Record<string, string>>(
@@ -53,6 +65,80 @@ export default function SessionPanel({ recipes, ingredients, molds }: Props) {
   const recipeMap = new Map(recipes.map((r) => [r.id, r]));
   // 재료 ID → Ingredient 조회용 맵
   const ingredientMap = new Map(ingredients.map((i) => [i.id, i]));
+  // 몰드 ID → Mold 조회용 맵
+  const moldMap = new Map(molds.map((m) => [m.id, m]));
+
+  // 수동 선택 + 레시피 기본 moldId를 잔여 칸 충돌 없이 확정
+  const resolvedMoldSelections = (() => {
+    const resolved: Record<string, string | null> = {};
+    const remaining: Record<string, number> = Object.fromEntries(
+      molds.map((m) => [m.id, m.cellCount]),
+    );
+
+    const consume = (optionKey: string, batchSize: number) => {
+      const selectedMolds = optionKey
+        .split('+')
+        .map((id) => moldMap.get(id))
+        .filter((m): m is Mold => !!m);
+      if (selectedMolds.length === 1) {
+        const mold = selectedMolds[0];
+        const cellsUsed = Math.ceil(batchSize / mold.weightPerCell);
+        remaining[mold.id] = Math.max(
+          0,
+          (remaining[mold.id] ?? mold.cellCount) - cellsUsed,
+        );
+      } else if (selectedMolds.length >= 2) {
+        const [first, second] = selectedMolds;
+        remaining[first.id] = Math.max(
+          0,
+          (remaining[first.id] ?? first.cellCount) - first.cellCount,
+        );
+        const rem = batchSize - first.cellCount * first.weightPerCell;
+        if (rem > 0) {
+          const secondCellsUsed = Math.ceil(rem / second.weightPerCell);
+          remaining[second.id] = Math.max(
+            0,
+            (remaining[second.id] ?? second.cellCount) - secondCellsUsed,
+          );
+        }
+      }
+    };
+
+    // 1단계: 수동 선택된 몰드 우선 예약
+    for (const item of items) {
+      const manual = moldSelections[item.recipeId];
+      if (manual !== undefined) {
+        resolved[item.recipeId] = manual;
+        if (manual) {
+          consume(manual, Math.round(item.batchSize * item.scale));
+        }
+      }
+    }
+
+    // 2단계: 수동 선택 없는 레시피에 기본 moldId 자동 배정 (잔여 칸 충분 시)
+    for (const item of items) {
+      if (moldSelections[item.recipeId] !== undefined) continue;
+      const defaultMoldId = recipeMap.get(item.recipeId)?.moldId;
+      const defaultMold = defaultMoldId ? moldMap.get(defaultMoldId) : null;
+      if (!defaultMold) {
+        resolved[item.recipeId] = null;
+        continue;
+      }
+      const batchSize = Math.round(item.batchSize * item.scale);
+      const cellsNeeded = Math.ceil(batchSize / defaultMold.weightPerCell);
+      if (
+        cellsNeeded <= defaultMold.cellCount &&
+        cellsNeeded <= (remaining[defaultMold.id] ?? 0)
+      ) {
+        resolved[item.recipeId] = defaultMold.id;
+        remaining[defaultMold.id] -= cellsNeeded;
+      } else {
+        resolved[item.recipeId] = null;
+      }
+    }
+
+    return resolved;
+  })();
 
   /**
    * @function
@@ -64,14 +150,16 @@ export default function SessionPanel({ recipes, ingredients, molds }: Props) {
     const available: Record<string, number> = Object.fromEntries(
       molds.map((m) => [m.id, m.cellCount]),
     );
-    for (const [recipeId, optionKey] of Object.entries(moldSelections)) {
+    for (const [recipeId, optionKey] of Object.entries(
+      resolvedMoldSelections,
+    )) {
       if (recipeId === excludeRecipeId || !optionKey) continue;
       const item = items.find((i) => i.recipeId === recipeId);
       if (!item) continue;
       const batchSize = Math.round(item.batchSize * item.scale);
       const moldIds = optionKey.split('+');
       const selectedMolds = moldIds
-        .map((id) => molds.find((m) => m.id === id))
+        .map((id) => moldMap.get(id))
         .filter((m): m is Mold => !!m);
       if (selectedMolds.length === 0) continue;
 
@@ -116,47 +204,94 @@ export default function SessionPanel({ recipes, ingredients, molds }: Props) {
 
   if (items.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center dark:border-zinc-700">
-        <p className="text-sm text-zinc-400 dark:text-zinc-500">
-          레시피 탭에서 계산기에 추가해보세요
+      <div className="px-box flex flex-col items-center gap-3 p-6 text-center">
+        <p className="text-xs font-bold text-[#7A5641]">
+          조합대가 비어 있어요!
         </p>
+        <Link
+          href="/recipes"
+          replace
+          className="px-btn bg-[#EC4899] px-3 py-1.5 text-xs font-bold text-[#FFFDF7]"
+        >
+          마도서에서 레시피 담기 ▶
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-bold text-[#5C3D2E]">
           선택된 레시피 {items.length}개
         </h2>
-        <div className="flex items-center gap-2">
-          <Button variant="text" onClick={handleCopyRequired}>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleCopyRequired}
+            className="px-btn flex items-center gap-1 bg-[#FFFDF7] px-2 py-1 text-[11px] font-bold text-[#3A2518]"
+          >
             {copied ? (
-              <Check size={12} className="text-emerald-500" />
+              <Check size={12} className="text-[#2E8B57]" />
             ) : (
               <Copy size={12} />
             )}
-            {copied ? '복사됨!' : '소요량 복사'}
-          </Button>
-          <Button variant="text" onClick={clearSession}>
+            <span>{copied ? '복사됨!' : '소요량 복사'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={clearSession}
+            className="px-btn flex items-center gap-1 bg-[#FFF1F3] px-2 py-1 text-[11px] font-bold text-[#9F1239]"
+          >
             <Trash2 size={12} />
-            전체 삭제
-          </Button>
+            <span>전체 삭제</span>
+          </button>
         </div>
       </div>
 
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-3">
         {items.map((item) => {
           const results = calculateRequirements([item], recipes, ingredients);
           const effectiveBatchSize = Math.round(item.batchSize * item.scale);
           const recipe = recipeMap.get(item.recipeId);
+          const isExpanded = !!expandedMolds[item.recipeId];
+          const showSmall = !!includeSmallMolds[item.recipeId];
+          const availableCells = getAvailableCells(item.recipeId);
           const moldOptions = filterMoldsForRecipe(
             effectiveBatchSize,
             molds,
-            getAvailableCells(item.recipeId),
+            availableCells,
+            {
+              includeSmall: showSmall,
+              preferredMoldId: recipe?.moldId,
+            },
           );
-          const selectedMoldId = moldSelections[item.recipeId] ?? null;
+          const hasSmallMoldOptions = molds.some(
+            (m) =>
+              m.weightPerCell < MIN_STANDARD_MOLD_WEIGHT &&
+              Math.ceil(effectiveBatchSize / m.weightPerCell) <= m.cellCount,
+          );
+          const selectedMoldId = resolvedMoldSelections[item.recipeId] ?? null;
+
+          // 접힘 상태에서는 상위 N개만 노출 (선택된 몰드가 뒤에 있으면 포함)
+          const visibleMoldOptions = (() => {
+            if (isExpanded) return moldOptions;
+            const top = moldOptions.slice(0, DEFAULT_VISIBLE_MOLD_COUNT);
+            if (
+              selectedMoldId &&
+              !top.some(
+                (o) => o.molds.map((m) => m.id).join('+') === selectedMoldId,
+              )
+            ) {
+              const selectedOpt = moldOptions.find(
+                (o) => o.molds.map((m) => m.id).join('+') === selectedMoldId,
+              );
+              if (selectedOpt) return [selectedOpt, ...top.slice(0, 2)];
+            }
+            return top;
+          })();
+          const hiddenMoldCount =
+            moldOptions.length - visibleMoldOptions.length;
           const hasShortage = results.some((r) => !r.isSufficient);
 
           // originalIngredientId → RecipeIngredient 맵 (범위·대체 컨트롤 렌더링용)
@@ -168,340 +303,375 @@ export default function SessionPanel({ recipes, ingredients, molds }: Props) {
             recipe?.substitutes.map((s) => [s.originalIngredientId, s]) ?? [],
           );
 
-          /**
-           * @function
-           * @description 배율 스테퍼 변경 핸들러
-           * @param {number} v - 변경된 배율값
-           */
-          function handleScaleChange(v: number) {
-            setScale(item.recipeId, v);
+          function handleScaleDelta(delta: number) {
+            const next = Math.max(
+              0.5,
+              Math.round((item.scale + delta) * 10) / 10,
+            );
+            setScale(item.recipeId, next);
           }
 
-          /**
-           * @function
-           * @description 레시피 카드 삭제 핸들러
-           */
           function handleRemoveRecipe() {
             removeRecipe(item.recipeId);
           }
 
           return (
-            <li key={item.recipeId}>
-              <Card
-                borderColor={
-                  hasShortage ? 'border-red-200 dark:border-red-900' : undefined
-                }
-              >
-                {/* 상단: 레시피명 + 배율 + 삭제 */}
-                <div className="flex items-center gap-3 p-3">
-                  <span className="min-w-0 flex-1 block truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                    {item.recipeName}
-                  </span>
+            <li
+              key={item.recipeId}
+              className={`${hasShortage ? 'px-box-danger' : 'px-box'} p-3.5`}
+            >
+              {/* 상단: 레시피명 + 배율 스테퍼 + 삭제 */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#3A2518]">
+                  {item.recipeName}
+                </span>
 
-                  {/* 배율 조정 */}
-                  <Stepper
-                    value={item.scale}
-                    onChange={handleScaleChange}
-                    min={0.5}
-                    step={0.5}
-                    format={(v) => `×${v}`}
-                  />
-
-                  <span className="w-14 text-right text-xs tabular-nums text-zinc-400">
-                    {effectiveBatchSize}g
-                  </span>
-
+                <div className="flex shrink-0 items-center gap-1">
                   <button
-                    onClick={handleRemoveRecipe}
-                    className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                    type="button"
+                    onClick={() => handleScaleDelta(-0.5)}
+                    disabled={item.scale <= 0.5}
+                    className="px-btn flex h-6 w-6 items-center justify-center bg-[#FBF3E0] text-xs font-bold text-[#3A2518] disabled:opacity-40"
+                    aria-label="배율 감소"
                   >
-                    <X size={14} />
+                    -
+                  </button>
+                  <span className="border border-[#4A3222] bg-[#FFF5FA] px-2 py-0.5 text-xs font-bold tabular-nums text-[#BE185D]">
+                    ×{item.scale}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleScaleDelta(0.5)}
+                    className="px-btn flex h-6 w-6 items-center justify-center bg-[#FBF3E0] text-xs font-bold text-[#3A2518]"
+                    aria-label="배율 증가"
+                  >
+                    +
                   </button>
                 </div>
 
-                {/* 메모: 전체 너비, 줄바꿈 유지 */}
-                {recipe?.memo && (
-                  <div className="px-3 pb-2">
-                    <p className="text-xs leading-snug text-zinc-400 whitespace-pre-line dark:text-zinc-500">
-                      {recipe.memo}
-                    </p>
-                  </div>
+                <button
+                  type="button"
+                  onClick={handleRemoveRecipe}
+                  className="ml-1 text-[#7A5641] hover:text-[#E11D48]"
+                  aria-label="레시피 제거"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              {/* 배치 중량 바 */}
+              <div className="mt-2 flex items-center justify-between border border-[#D6C2A3] bg-[#FBF3E0] px-2.5 py-1 text-[11px] text-[#7A5641]">
+                <span>
+                  배치 중량:{' '}
+                  <strong className="text-[#3A2518] tabular-nums">
+                    {effectiveBatchSize}g
+                  </strong>
+                </span>
+                {hasShortage && (
+                  <span className="font-bold text-[#E11D48]">! 재료 부족</span>
                 )}
+              </div>
 
-                {/* 하단: 재료 소요량 + 추천 몰드 */}
-                {results.length > 0 && (
-                  <div className="border-t border-zinc-100 px-3 pb-3 pt-2.5 dark:border-zinc-800">
-                    <ul className="flex flex-col gap-2">
-                      {results.map((r) => {
-                        // 원래 재료 ID (대체재료 선택 중이면 originalIngredientId, 아니면 ingredientId)
-                        const originalId =
-                          r.originalIngredientId ?? r.ingredientId;
-                        const recipeIng = recipeIngMap.get(originalId);
-                        const substituteDef = substituteMap.get(originalId);
-                        const isSubstituteActive = !!r.originalIngredientId;
+              {/* 메모: 전체 너비, 줄바꿈 유지 */}
+              {recipe?.memo && (
+                <p className="mt-2 whitespace-pre-line text-[11px] leading-snug text-[#7A5641]">
+                  {recipe.memo}
+                </p>
+              )}
 
-                        // 범위 재료 여부
-                        const isRange =
-                          recipeIng?.amountMin != null &&
-                          recipeIng?.amountMax != null;
+              {/* 하단: 재료 소요량 + 추천 몰드 */}
+              {results.length > 0 && (
+                <div className="mt-2.5 border-t border-dashed border-[#D6C2A3] pt-2.5">
+                  <ul className="flex flex-col gap-2">
+                    {results.map((r) => {
+                      const originalId =
+                        r.originalIngredientId ?? r.ingredientId;
+                      const recipeIng = recipeIngMap.get(originalId);
+                      const substituteDef = substituteMap.get(originalId);
+                      const isSubstituteActive = !!r.originalIngredientId;
 
-                        // 대체재료 이름
-                        const substituteName = substituteDef
-                          ? ingredientMap.get(
-                              substituteDef.substituteIngredientId,
-                            )?.name
-                          : null;
+                      const isRange =
+                        recipeIng?.amountMin != null &&
+                        recipeIng?.amountMax != null;
 
-                        // 오버라이드 여부 (리셋 버튼 표시 기준)
-                        const isOverridden =
-                          item.amountOverrides?.[originalId] != null;
+                      const substituteName = substituteDef
+                        ? ingredientMap.get(
+                            substituteDef.substituteIngredientId,
+                          )?.name
+                        : null;
 
-                        // 범위 재료 편집 키
-                        const amountKey = `${item.recipeId}:${originalId}`;
+                      const isOverridden =
+                        item.amountOverrides?.[originalId] != null;
 
-                        /**
-                         * @function
-                         * @description 범위 재료 input onChange — 편집 중 임시 문자열만 로컬 상태에 저장
-                         * @param {string} value - 입력된 문자열 값
-                         */
-                        function handleAmountChange(value: string) {
-                          setEditingAmounts((prev) => ({
-                            ...prev,
-                            [amountKey]: value,
-                          }));
-                        }
+                      const amountKey = `${item.recipeId}:${originalId}`;
 
-                        /**
-                         * @function
-                         * @description 범위 재료 input onBlur — min/max 기준으로 클램핑 후 스토어에 저장
-                         */
-                        function handleAmountBlur() {
-                          const raw = editingAmounts[amountKey];
-                          if (raw === undefined) return;
-                          const minScaled = recipeIng!.amountMin! * item.scale;
-                          const maxScaled = recipeIng!.amountMax! * item.scale;
-                          const val = parseFloat(raw);
-                          // 빈값·NaN·min 미만 → min / max 초과 → max / 범위 내 → 그대로
-                          const finalVal =
-                            isNaN(val) || val < minScaled
-                              ? minScaled
-                              : val > maxScaled
-                                ? maxScaled
-                                : val;
-                          setAmountOverride(
-                            item.recipeId,
-                            originalId,
-                            Math.round((finalVal / item.scale) * 100) / 100,
-                          );
-                          setEditingAmounts((prev) => {
-                            const next = { ...prev };
-                            delete next[amountKey];
-                            return next;
-                          });
-                        }
+                      function handleAmountChange(value: string) {
+                        setEditingAmounts((prev) => ({
+                          ...prev,
+                          [amountKey]: value,
+                        }));
+                      }
 
-                        /**
-                         * @function
-                         * @description 범위 재료 오버라이드 리셋 — onBlur 발동 방지 후 기본값 복원
-                         * @param {React.MouseEvent} e - 마우스 이벤트 (preventDefault로 blur 차단)
-                         */
-                        function handleAmountReset(e: React.MouseEvent) {
-                          e.preventDefault();
-                          setAmountOverride(item.recipeId, originalId, null);
-                          setEditingAmounts((prev) => {
-                            const next = { ...prev };
-                            delete next[amountKey];
-                            return next;
-                          });
-                        }
+                      function handleAmountBlur() {
+                        const raw = editingAmounts[amountKey];
+                        if (raw === undefined) return;
+                        const minScaled = recipeIng!.amountMin! * item.scale;
+                        const maxScaled = recipeIng!.amountMax! * item.scale;
+                        const val = parseFloat(raw);
+                        const finalVal =
+                          isNaN(val) || val < minScaled
+                            ? minScaled
+                            : val > maxScaled
+                              ? maxScaled
+                              : val;
+                        setAmountOverride(
+                          item.recipeId,
+                          originalId,
+                          Math.round((finalVal / item.scale) * 100) / 100,
+                        );
+                        setEditingAmounts((prev) => {
+                          const next = { ...prev };
+                          delete next[amountKey];
+                          return next;
+                        });
+                      }
 
-                        /**
-                         * @function
-                         * @description 대체재료 토글 — 활성 중이면 원래 재료로, 비활성이면 대체 재료로 전환
-                         */
-                        function handleSubstituteToggle() {
-                          setSubstitute(
-                            item.recipeId,
-                            originalId,
-                            isSubstituteActive
-                              ? null
-                              : substituteDef!.substituteIngredientId,
-                          );
-                        }
+                      function handleAmountReset(e: React.MouseEvent) {
+                        e.preventDefault();
+                        setAmountOverride(item.recipeId, originalId, null);
+                        setEditingAmounts((prev) => {
+                          const next = { ...prev };
+                          delete next[amountKey];
+                          return next;
+                        });
+                      }
 
-                        return (
-                          <li
-                            key={r.ingredientId}
-                            className="flex flex-col gap-1"
-                          >
-                            {/* 재료명 + 소요량/재고 */}
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`truncate text-xs ${
-                                  r.isSufficient
-                                    ? 'text-zinc-400 dark:text-zinc-500'
-                                    : 'font-medium text-zinc-700 dark:text-zinc-300'
-                                }`}
-                              >
-                                {r.name}
-                                <span className="ml-1 text-zinc-300 dark:text-zinc-600">
-                                  {INGREDIENT_CATEGORY_LABELS[
-                                    r.category as IngredientCategory
-                                  ] ?? r.category}
-                                </span>
+                      function handleSubstituteToggle() {
+                        setSubstitute(
+                          item.recipeId,
+                          originalId,
+                          isSubstituteActive
+                            ? null
+                            : substituteDef!.substituteIngredientId,
+                        );
+                      }
+
+                      return (
+                        <li
+                          key={r.ingredientId}
+                          className="flex flex-col gap-1"
+                        >
+                          {/* 재료명 + 소요량/재고 */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`truncate text-xs ${
+                                r.isSufficient
+                                  ? 'text-[#5C3D2E]'
+                                  : 'font-bold text-[#E11D48]'
+                              }`}
+                            >
+                              {r.isSufficient ? '• ' : '! '}
+                              {r.name}
+                              <span className="ml-1 text-[10px] text-[#9A7A5E]">
+                                {INGREDIENT_CATEGORY_LABELS[
+                                  r.category as IngredientCategory
+                                ] ?? r.category}
                               </span>
-                              <div className="flex shrink-0 items-center gap-1">
-                                {/* 범위 재료: 필요량을 직접 입력 가능한 input으로 표시 */}
-                                {isRange && recipeIng ? (
-                                  <div className="relative flex items-center">
-                                    <input
-                                      type="number"
-                                      value={
-                                        editingAmounts[amountKey] ?? r.required
-                                      }
-                                      min={recipeIng.amountMin! * item.scale}
-                                      max={recipeIng.amountMax! * item.scale}
-                                      step={1}
-                                      onChange={(e) =>
-                                        handleAmountChange(e.target.value)
-                                      }
-                                      onBlur={handleAmountBlur}
-                                      className={`w-16 rounded border border-zinc-200 py-1 pl-2 pr-5 text-right text-xs tabular-nums outline-none transition focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
-                                        !r.isSufficient
-                                          ? 'font-semibold text-red-500'
-                                          : isOverridden
-                                            ? 'font-medium text-zinc-700 dark:text-zinc-200'
-                                            : 'text-zinc-500 dark:text-zinc-400'
-                                      }`}
-                                    />
-                                    {/* 오버라이드 중일 때 input 내부 리셋 버튼 */}
-                                    {isOverridden && (
-                                      <button
-                                        type="button"
-                                        tabIndex={-1}
-                                        aria-label="기본값으로 되돌리기"
-                                        onMouseDown={handleAmountReset}
-                                        className="absolute right-1.5 text-[10px] text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <span
-                                    className={`text-xs tabular-nums ${
-                                      r.isSufficient
-                                        ? 'text-zinc-400 dark:text-zinc-500'
-                                        : 'font-semibold text-red-500'
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {isRange && recipeIng ? (
+                                <div className="relative flex items-center">
+                                  <input
+                                    type="number"
+                                    value={
+                                      editingAmounts[amountKey] ?? r.required
+                                    }
+                                    min={recipeIng.amountMin! * item.scale}
+                                    max={recipeIng.amountMax! * item.scale}
+                                    step={1}
+                                    onChange={(e) =>
+                                      handleAmountChange(e.target.value)
+                                    }
+                                    onBlur={handleAmountBlur}
+                                    className={`px-input w-16 py-0.5 pl-1.5 pr-4 text-right text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
+                                      !r.isSufficient
+                                        ? 'font-bold text-[#E11D48]'
+                                        : isOverridden
+                                          ? 'font-bold text-[#3A2518]'
+                                          : 'text-[#5C3D2E]'
                                     }`}
-                                  >
-                                    {r.required}
-                                  </span>
-                                )}
-                                <span className="text-xs text-zinc-300 dark:text-zinc-600">
-                                  /
-                                </span>
+                                  />
+                                  {isOverridden && (
+                                    <button
+                                      type="button"
+                                      tabIndex={-1}
+                                      aria-label="기본값으로 되돌리기"
+                                      onMouseDown={handleAmountReset}
+                                      className="absolute right-1.5 text-[10px] text-[#7A5641] hover:text-[#3A2518]"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
                                 <span
                                   className={`text-xs tabular-nums ${
                                     r.isSufficient
-                                      ? 'text-zinc-400 dark:text-zinc-500'
-                                      : 'text-red-500'
+                                      ? 'text-[#7A5641]'
+                                      : 'font-bold text-[#E11D48]'
                                   }`}
                                 >
-                                  {r.inStock}
-                                  {r.unit}
+                                  {r.required}
                                 </span>
-                              </div>
-                            </div>
-
-                            {/* 범위 힌트 텍스트 */}
-                            {isRange && recipeIng && (
-                              <p className="text-[11px] text-zinc-300 dark:text-zinc-600">
-                                {recipeIng.amountMin}~{recipeIng.amountMax}
-                                {r.unit}
-                              </p>
-                            )}
-
-                            {/* 대체재료 토글 */}
-                            {substituteDef && substituteName && (
-                              <button
-                                type="button"
-                                onClick={handleSubstituteToggle}
-                                className={`self-start rounded-full border px-2 py-0.5 text-[11px] transition ${
-                                  isSubstituteActive
-                                    ? 'border-zinc-600 bg-zinc-700 text-white dark:border-zinc-400 dark:bg-zinc-200 dark:text-zinc-900'
-                                    : 'border-zinc-200 text-zinc-400 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-500'
+                              )}
+                              <span className="text-[11px] text-[#B89F82]">
+                                /
+                              </span>
+                              <span
+                                className={`text-xs tabular-nums ${
+                                  r.isSufficient
+                                    ? 'text-[#7A5641]'
+                                    : 'font-bold text-[#E11D48]'
                                 }`}
                               >
-                                {isSubstituteActive
-                                  ? `↩ 원래: ${ingredientMap.get(originalId)?.name ?? r.name}`
-                                  : `↔ 대체: ${substituteName}`}
-                              </button>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                                {r.inStock}
+                                {r.unit}
+                              </span>
+                            </div>
+                          </div>
 
-                    {/* 몰드 선택 */}
-                    {moldOptions.length > 0 && (
-                      <div className="mt-2 flex items-start gap-2 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-                        <span className="shrink-0 text-xs text-zinc-400">
-                          몰드
-                        </span>
-                        <div className="flex flex-wrap gap-1">
-                          {moldOptions.map(
-                            ({ molds: optionMolds, cellsMap, isAvailable }) => {
-                              const optionKey = optionMolds
-                                .map((m) => m.id)
-                                .join('+');
-                              const isSelected = selectedMoldId === optionKey;
-
-                              /**
-                               * @function
-                               * @description 몰드 옵션 선택/해제 토글 핸들러
-                               */
-                              function handleMoldSelect() {
-                                setMoldSelections((prev) => ({
-                                  ...prev,
-                                  [item.recipeId]: isSelected
-                                    ? null
-                                    : optionKey,
-                                }));
-                              }
-
-                              return (
-                                <button
-                                  key={optionKey}
-                                  type="button"
-                                  disabled={!isAvailable && !isSelected}
-                                  onClick={handleMoldSelect}
-                                  className={`rounded-full border px-2.5 py-0.5 text-xs transition ${
-                                    isSelected
-                                      ? 'border-zinc-700 bg-zinc-800 text-white dark:border-zinc-300 dark:bg-zinc-100 dark:text-zinc-900'
-                                      : isAvailable
-                                        ? 'border-zinc-200 text-zinc-600 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-400'
-                                        : 'cursor-not-allowed border-zinc-100 text-zinc-300 dark:border-zinc-800 dark:text-zinc-600'
-                                  }`}
-                                >
-                                  {optionMolds.map((m) => m.name).join('+')}
-                                  <span className="ml-1 opacity-60">
-                                    (
-                                    {optionMolds
-                                      .map((m) => `${cellsMap[m.id]}칸`)
-                                      .join('+')}
-                                    )
-                                  </span>
-                                </button>
-                              );
-                            },
+                          {/* 범위 힌트 텍스트 */}
+                          {isRange && recipeIng && (
+                            <p className="text-[10px] text-[#9A7A5E]">
+                              허용 범위: {recipeIng.amountMin}~
+                              {recipeIng.amountMax}
+                              {r.unit}
+                            </p>
                           )}
-                        </div>
+
+                          {/* 대체재료 토글 */}
+                          {substituteDef && substituteName && (
+                            <button
+                              type="button"
+                              onClick={handleSubstituteToggle}
+                              className={`self-start border border-[#4A3222] px-2 py-0.5 text-[10px] font-bold transition ${
+                                isSubstituteActive
+                                  ? 'bg-[#5C3D2E] text-[#FFFDF7]'
+                                  : 'bg-[#FFFDF7] text-[#5C3D2E] hover:bg-[#FBF3E0]'
+                              }`}
+                            >
+                              {isSubstituteActive
+                                ? `↩ 원래: ${ingredientMap.get(originalId)?.name ?? r.name}`
+                                : `↔ 대체: ${substituteName}`}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* 몰드 선택 */}
+                  {(moldOptions.length > 0 || hasSmallMoldOptions) && (
+                    <div className="mt-2.5 flex items-start gap-2 border-t border-dashed border-[#D6C2A3] pt-2.5">
+                      <span className="shrink-0 pt-0.5 text-[11px] font-bold text-[#7A5641]">
+                        몰드
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {visibleMoldOptions.map(
+                          ({ molds: optionMolds, cellsMap, isAvailable }) => {
+                            const optionKey = optionMolds
+                              .map((m) => m.id)
+                              .join('+');
+                            const isSelected = selectedMoldId === optionKey;
+                            const isDefaultMold =
+                              optionMolds.length === 1 &&
+                              optionMolds[0].id === recipe?.moldId;
+
+                            function handleMoldSelect() {
+                              setMoldSelections((prev) => ({
+                                ...prev,
+                                [item.recipeId]: isSelected ? null : optionKey,
+                              }));
+                            }
+
+                            return (
+                              <button
+                                key={optionKey}
+                                type="button"
+                                disabled={!isAvailable && !isSelected}
+                                onClick={handleMoldSelect}
+                                className={`border px-2 py-0.5 text-[11px] font-bold transition ${
+                                  isSelected
+                                    ? 'border-[#3A2518] bg-[#EC4899] text-[#FFFDF7]'
+                                    : isAvailable
+                                      ? 'border-[#4A3222] bg-[#FFFDF7] text-[#5C3D2E] hover:bg-[#FCE7F3]'
+                                      : 'cursor-not-allowed border-[#D6C2A3] bg-[#FBF3E0] text-[#B89F82]'
+                                }`}
+                              >
+                                {isDefaultMold && (
+                                  <span className="mr-0.5">★</span>
+                                )}
+                                {optionMolds.map((m) => m.name).join('+')}
+                                <span className="ml-1 opacity-75">
+                                  (
+                                  {optionMolds
+                                    .map((m) => `${cellsMap[m.id]}칸`)
+                                    .join('+')}
+                                  )
+                                </span>
+                              </button>
+                            );
+                          },
+                        )}
+
+                        {/* 더보기 / 접기 토글 */}
+                        {(hiddenMoldCount > 0 ||
+                          isExpanded ||
+                          (!showSmall && hasSmallMoldOptions)) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedMolds((prev) => ({
+                                ...prev,
+                                [item.recipeId]: !isExpanded,
+                              }))
+                            }
+                            className="border border-dashed border-[#8B6B52] bg-[#FBF3E0] px-2 py-0.5 text-[11px] font-bold text-[#7A5641] hover:bg-[#EFE2C6]"
+                          >
+                            {isExpanded
+                              ? '접기'
+                              : hiddenMoldCount > 0
+                                ? `+${hiddenMoldCount}개 더보기`
+                                : '소형 몰드 보기'}
+                          </button>
+                        )}
+
+                        {/* 펼침 상태에서만 소형 몰드(70g 미만) 포함 토글 노출 */}
+                        {isExpanded && hasSmallMoldOptions && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setIncludeSmallMolds((prev) => ({
+                                ...prev,
+                                [item.recipeId]: !showSmall,
+                              }))
+                            }
+                            className={`border px-2 py-0.5 text-[11px] font-bold transition ${
+                              showSmall
+                                ? 'border-[#4A3222] bg-[#5C3D2E] text-[#FFFDF7]'
+                                : 'border-dashed border-[#8B6B52] bg-[#FFFDF7] text-[#7A5641]'
+                            }`}
+                          >
+                            {showSmall
+                              ? '소형 몰드 숨기기'
+                              : '+ 소형 몰드 포함'}
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
-              </Card>
+                    </div>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}

@@ -1,10 +1,13 @@
-import { unstable_noStore as noStore } from "next/cache";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
-import { getIngredientById } from "@soap-studio/db/queries/ingredients";
-import IngredientForm from "@/components/ingredients/IngredientForm";
-import { updateIngredientAction } from "@/lib/actions/ingredients";
+import { unstable_noStore as noStore } from 'next/cache';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { ChevronLeft } from 'lucide-react';
+
+import { getIngredientById } from '@soap-studio/db/queries/ingredients';
+
+import IngredientForm from '@/components/ingredients/IngredientForm';
+import { updateIngredientAction } from '@/lib/actions/ingredients';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -30,18 +33,16 @@ export default async function EditIngredientPage({ params }: Props) {
       <div className="flex items-center gap-2">
         <Link
           href="/ingredients"
-          className="flex items-center gap-1 text-sm text-zinc-500 transition hover:text-zinc-700 dark:hover:text-zinc-300"
+          className="flex items-center gap-1 text-xs font-bold text-[#7A5641] transition hover:text-[#BE185D]"
         >
           <ChevronLeft size={16} />
           재료 목록
         </Link>
       </div>
 
-      <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
-        재료 수정
-      </h1>
+      <h1 className="text-lg font-bold text-[#3A2518]">재료 수정</h1>
 
-      <div className="max-w-md">
+      <div className="px-box max-w-md p-5">
         <IngredientForm
           action={updateAction}
           defaultValues={ingredient}

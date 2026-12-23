@@ -1,6 +1,6 @@
 /**
  * @component
- * @description 증감 버튼 + 값 표시 스테퍼. 배율 조정·수량 입력 등 공통 사용
+ * @description 16비트 증감 버튼 + 값 표시 스테퍼. 배율 조정·수량 입력 등 공통 사용
  * @param {number} props.value - 현재 값
  * @param {(value: number) => void} props.onChange - 값 변경 콜백
  * @param {number} props.min - 최솟값 (기본 0)
@@ -22,7 +22,7 @@ export interface StepperProps {
 }
 
 const btnClass =
-  "flex h-6 w-6 shrink-0 items-center justify-center rounded border border-zinc-200 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800";
+  'flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#4A3222] bg-[#FBF3E0] text-xs font-bold text-[#3A2518] shadow-[1px_1px_0_0_#4A3222] transition hover:bg-[#EFE2C6] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-40';
 
 export function Stepper({
   value,
@@ -32,7 +32,7 @@ export function Stepper({
   step = 1,
   format,
   editable = false,
-  className = "",
+  className = '',
 }: StepperProps) {
   const decrease = () => {
     const next = Math.round((value - step) * 1000) / 1000;
@@ -48,7 +48,12 @@ export function Stepper({
 
   return (
     <div className={`flex items-center gap-1 ${className}`}>
-      <button type="button" onClick={decrease} disabled={value <= min} className={btnClass}>
+      <button
+        type="button"
+        onClick={decrease}
+        disabled={value <= min}
+        className={btnClass}
+      >
         −
       </button>
 
@@ -61,19 +66,28 @@ export function Stepper({
           step={step}
           onChange={(e) => {
             const parsed = parseFloat(e.target.value);
-            if (!isNaN(parsed) && parsed >= min && (max == null || parsed <= max)) {
+            if (
+              !isNaN(parsed) &&
+              parsed >= min &&
+              (max == null || parsed <= max)
+            ) {
               onChange(parsed);
             }
           }}
-          className="w-10 rounded border border-zinc-200 bg-transparent px-1 py-0.5 text-center text-xs tabular-nums outline-none transition focus:border-zinc-400 dark:border-zinc-700 dark:text-zinc-200 dark:focus:border-zinc-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="w-10 border-2 border-[#4A3222] bg-[#FFFDF7] px-1 py-0.5 text-center text-xs font-bold tabular-nums text-[#3A2518] outline-none focus:border-[#EC4899] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
       ) : (
-        <span className="min-w-[2.5rem] text-center text-sm tabular-nums text-zinc-800 dark:text-zinc-200">
+        <span className="min-w-[2.5rem] border border-[#4A3222] bg-[#FFF5FA] px-1.5 py-0.5 text-center text-xs font-bold tabular-nums text-[#BE185D]">
           {displayText}
         </span>
       )}
 
-      <button type="button" onClick={increase} disabled={max != null && value >= max} className={btnClass}>
+      <button
+        type="button"
+        onClick={increase}
+        disabled={max != null && value >= max}
+        className={btnClass}
+      >
         +
       </button>
     </div>

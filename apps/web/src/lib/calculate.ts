@@ -1,5 +1,7 @@
-import type { Recipe, Ingredient, Mold } from "@soap-studio/types";
-import type { SessionItem } from "@/stores/session";
+import { MIN_STANDARD_MOLD_WEIGHT } from '@/constants/mold';
+
+import type { SessionItem } from '@/stores/session';
+import type { Ingredient, Mold, Recipe } from '@soap-studio/types';
 
 // 재료별 계산 결과
 export interface IngredientResult {
@@ -38,7 +40,7 @@ export interface MoldOption {
  * @param {Recipe["ingredients"][number]} ing - 레시피 재료 항목
  * @returns {number | null} 계산 가능한 사용량, 메모 전용이면 null
  */
-function getEffectiveAmount(ing: Recipe["ingredients"][number]): number | null {
+function getEffectiveAmount(ing: Recipe['ingredients'][number]): number | null {
   if (ing.fixedAmount != null) return ing.fixedAmount;
   if (ing.amountMin != null) return ing.amountMin;
   if (ing.amountMax != null) return ing.amountMax;
@@ -56,7 +58,7 @@ function getEffectiveAmount(ing: Recipe["ingredients"][number]): number | null {
 export function calculateRequirements(
   items: SessionItem[],
   recipes: Recipe[],
-  ingredients: Ingredient[]
+  ingredients: Ingredient[],
 ): IngredientResult[] {
   const recipeMap = new Map(recipes.map((r) => [r.id, r]));
   const ingredientMap = new Map(ingredients.map((i) => [i.id, i]));
@@ -70,7 +72,7 @@ export function calculateRequirements(
 
     // originalIngredientId → RecipeSubstitute 맵
     const substituteMap = new Map(
-      recipe.substitutes.map((s) => [s.originalIngredientId, s])
+      recipe.substitutes.map((s) => [s.originalIngredientId, s]),
     );
 
     for (const ing of recipe.ingredients) {
@@ -81,7 +83,8 @@ export function calculateRequirements(
       const isSubstitute = !!selectedSubId;
 
       // 사용량: 오버라이드 → 기본값 순
-      let amount = item.amountOverrides?.[ing.ingredientId] ?? getEffectiveAmount(ing);
+      let amount =
+        item.amountOverrides?.[ing.ingredientId] ?? getEffectiveAmount(ing);
       if (amount == null) continue;
 
       // 대체재료에 비율 조정값이 있으면 적용
@@ -101,7 +104,10 @@ export function calculateRequirements(
 
   const results: IngredientResult[] = [];
 
-  for (const [ingredientId, { amount: requiredAmount, originalId }] of required) {
+  for (const [
+    ingredientId,
+    { amount: requiredAmount, originalId },
+  ] of required) {
     const ingredient = ingredientMap.get(ingredientId);
     if (!ingredient) continue;
 
@@ -123,7 +129,7 @@ export function calculateRequirements(
 
   return results.sort((a, b) => {
     if (a.isSufficient !== b.isSufficient) return a.isSufficient ? 1 : -1;
-    return a.name.localeCompare(b.name, "ko");
+    return a.name.localeCompare(b.name, 'ko');
   });
 }
 
@@ -146,14 +152,20 @@ function getCombinations<T>(arr: T[], k: number): T[][] {
  * @param {Mold[]} molds - 전체 몰드 목록
  * @returns {MoldRecommendation[]} 잔량 기준 정렬된 추천 목록
  */
-export function recommendMolds(totalBatchSize: number, molds: Mold[]): MoldRecommendation[] {
+export function recommendMolds(
+  totalBatchSize: number,
+  molds: Mold[],
+): MoldRecommendation[] {
   if (totalBatchSize <= 0 || molds.length === 0) return [];
 
   const maxK = Math.min(3, molds.length);
 
   for (let k = 1; k <= maxK; k++) {
     const combos = getCombinations(molds, k).map((moldGroup) => {
-      const totalCapacity = moldGroup.reduce((sum, m) => sum + m.totalCapacity, 0);
+      const totalCapacity = moldGroup.reduce(
+        (sum, m) => sum + m.totalCapacity,
+        0,
+      );
       return {
         molds: moldGroup,
         fillRatio: totalCapacity / totalBatchSize,
@@ -197,23 +209,38 @@ export function calcTotalBatchSize(items: SessionItem[]): number {
   return items.reduce((sum, item) => sum + item.batchSize * item.scale, 0);
 }
 
+// 몰드 필터링 옵션
+export interface FilterMoldsOptions {
+  // 소형 몰드(MIN_STANDARD_MOLD_WEIGHT 미만) 포함 여부 (기본 true)
+  includeSmall?: boolean;
+  // 레시피 기본 몰드 ID (최상단 우선 배치)
+  preferredMoldId?: string;
+}
+
 /**
  * @function
- * @description 레시피 배치 용량 기준으로 사용 가능한 몰드 목록 반환. 단위중량 큰 순 정렬, 잔여 칸 부족 시 비활성 표시
+ * @description 레시피 배치 용량 기준으로 사용 가능한 몰드 목록 반환. 기본 몰드 우선 → 단위중량 큰 순 → 여백 적은 순 정렬
  * @param {number} batchSize - 이 레시피의 배치 용량 (g)
  * @param {Mold[]} molds - 전체 몰드 목록
  * @param {Record<string, number>} availableCells - 몰드 ID별 현재 잔여 칸 수 (다른 레시피 선택 반영)
- * @returns {MoldOption[]} 단위중량 큰 순으로 정렬된 몰드 옵션 목록
+ * @param {FilterMoldsOptions} options - 소형 몰드 포함 여부 및 기본 몰드 ID
+ * @returns {MoldOption[]} 우선순위 정렬된 몰드 옵션 목록
  */
 export function filterMoldsForRecipe(
   batchSize: number,
   molds: Mold[],
-  availableCells: Record<string, number>
+  availableCells: Record<string, number>,
+  options: FilterMoldsOptions = {},
 ): MoldOption[] {
+  const { includeSmall = true, preferredMoldId } = options;
+  const targetMolds = includeSmall
+    ? molds
+    : molds.filter((m) => m.weightPerCell >= MIN_STANDARD_MOLD_WEIGHT);
+
   const results: MoldOption[] = [];
 
   // 단일 몰드: 칸 수가 충분한 것만
-  for (const mold of molds) {
+  for (const mold of targetMolds) {
     const cellsNeeded = Math.ceil(batchSize / mold.weightPerCell);
     if (cellsNeeded > mold.cellCount) continue;
     const remaining = availableCells[mold.id] ?? mold.cellCount;
@@ -224,17 +251,34 @@ export function filterMoldsForRecipe(
     });
   }
 
-  // 단일 몰드가 하나라도 있으면 조합 불필요
-  if (results.length > 0) return results;
+  // 단일 몰드가 하나라도 있으면 조합 불필요 — 기본 몰드 우선, 단위중량 큰 순, 여백 적은 순 정렬
+  if (results.length > 0) {
+    return results.sort((a, b) => {
+      const aPreferred =
+        preferredMoldId && a.molds[0].id === preferredMoldId ? 1 : 0;
+      const bPreferred =
+        preferredMoldId && b.molds[0].id === preferredMoldId ? 1 : 0;
+      if (aPreferred !== bPreferred) return bPreferred - aPreferred;
+
+      const weightDiff = b.molds[0].weightPerCell - a.molds[0].weightPerCell;
+      if (weightDiff !== 0) return weightDiff;
+
+      const aWaste =
+        a.cellsMap[a.molds[0].id] * a.molds[0].weightPerCell - batchSize;
+      const bWaste =
+        b.cellsMap[b.molds[0].id] * b.molds[0].weightPerCell - batchSize;
+      return aWaste - bWaste;
+    });
+  }
 
   // 2개 조합: 첫 번째 몰드(큰 칸) 전체 사용 후 나머지를 두 번째 몰드로 처리
-  for (let i = 0; i < molds.length; i++) {
-    for (let j = i + 1; j < molds.length; j++) {
+  for (let i = 0; i < targetMolds.length; i++) {
+    for (let j = i + 1; j < targetMolds.length; j++) {
       // 단위중량 큰 쪽을 first로 정렬
       const [first, second] =
-        molds[i].weightPerCell >= molds[j].weightPerCell
-          ? [molds[i], molds[j]]
-          : [molds[j], molds[i]];
+        targetMolds[i].weightPerCell >= targetMolds[j].weightPerCell
+          ? [targetMolds[i], targetMolds[j]]
+          : [targetMolds[j], targetMolds[i]];
 
       // first 몰드 전체 사용
       const firstCapacity = first.cellCount * first.weightPerCell;
@@ -251,16 +295,20 @@ export function filterMoldsForRecipe(
 
       results.push({
         molds: [first, second],
-        cellsMap: { [first.id]: first.cellCount, [second.id]: secondCellsNeeded },
+        cellsMap: {
+          [first.id]: first.cellCount,
+          [second.id]: secondCellsNeeded,
+        },
         isAvailable:
-          first.cellCount <= firstRemaining && secondCellsNeeded <= secondRemaining,
+          first.cellCount <= firstRemaining &&
+          secondCellsNeeded <= secondRemaining,
       });
     }
   }
 
   // 단위중량 큰 순 정렬 (조합은 가장 큰 몰드 기준), 조합은 상위 3개만
   const sorted = results.sort(
-    (a, b) => b.molds[0].weightPerCell - a.molds[0].weightPerCell
+    (a, b) => b.molds[0].weightPerCell - a.molds[0].weightPerCell,
   );
 
   const hasCombination = sorted.some((r) => r.molds.length > 1);

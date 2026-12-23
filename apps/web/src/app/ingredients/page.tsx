@@ -26,7 +26,7 @@ function buildMinRequiredMap(recipes: Recipe[]): Record<string, number> {
 
 /**
  * @component
- * @description 재료 재고 현황 페이지. 카테고리별 그룹으로 재고량 표시, 이름 검색 지원
+ * @description 재료 창고 인벤토리 페이지. 카테고리별 그룹, 상태 필터, RPG 재고 게이지 표시
  */
 export default function IngredientsPage() {
   const { data: ingredients = [] } = trpc.ingredients.getAll.useQuery();
@@ -35,10 +35,13 @@ export default function IngredientsPage() {
   const minRequiredMap = buildMinRequiredMap(recipes);
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
-        재료
-      </h1>
+    <div className="flex flex-1 flex-col gap-3.5 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-base font-bold text-[#3A2518]">재료 창고</h1>
+        <span className="text-[11px] font-bold text-[#7A5641]">
+          HP = 최소필요량 기준
+        </span>
+      </div>
       <IngredientsFilter
         ingredients={ingredients}
         minRequiredMap={minRequiredMap}

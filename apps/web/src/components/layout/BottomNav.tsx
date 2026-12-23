@@ -1,46 +1,58 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Home, BookOpen, Calculator, FlaskConical } from "lucide-react";
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
-// 하단 네비게이션 메뉴 항목 정의
+import {
+  PixelBookIcon,
+  PixelCauldronIcon,
+  PixelFlaskIcon,
+  PixelHomeIcon,
+} from '@/components/layout/PixelIcons';
+import { useSessionStore } from '@/stores/session';
+
+// 하단 RPG 독 네비게이션 항목 정의
 const NAV_ITEMS = [
-  { href: "/", label: "홈", icon: Home },
-  { href: "/recipes", label: "레시피", icon: BookOpen },
-  { href: "/calculator", label: "계산기", icon: Calculator },
-  { href: "/ingredients", label: "재료", icon: FlaskConical },
+  { href: '/', label: '공방', icon: PixelHomeIcon },
+  { href: '/recipes', label: '마도서', icon: PixelBookIcon },
+  { href: '/calculator', label: '조합대', icon: PixelCauldronIcon },
+  { href: '/ingredients', label: '창고', icon: PixelFlaskIcon },
 ] as const;
 
 /**
  * @component
- * @description 모바일 하단 고정 네비게이션 바. 현재 경로에 따라 활성 탭 표시
+ * @description 16비트 RPG 독 스타일 하단 고정 네비게이션 바. 조합대 대기 레시피 수 배지 표시
  */
 export default function BottomNav() {
   const pathname = usePathname();
+  const sessionCount = useSessionStore((state) => state.items.length);
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-      <ul className="flex h-16 items-stretch">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-[#3A2518] bg-[#5C3D2E] px-1.5 py-1.5">
+      <ul className="mx-auto grid w-full max-w-2xl grid-cols-4 gap-1.5">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
+            href === '/' ? pathname === '/' : pathname.startsWith(href);
+          const showBadge = href === '/calculator' && sessionCount > 0;
 
           return (
-            <li key={href} className="flex flex-1">
+            <li key={href}>
               <Link
                 href={href}
-                className={`flex flex-1 flex-col items-center justify-center gap-1 text-xs transition-colors ${
+                replace
+                className={`relative flex flex-col items-center justify-center gap-0.5 border-2 py-1.5 text-[11px] font-bold transition-colors ${
                   isActive
-                    ? "text-zinc-900 dark:text-zinc-50"
-                    : "text-zinc-400 dark:text-zinc-500"
+                    ? 'border-[#FFFDF7] bg-[#EC4899] text-[#FFFDF7] shadow-[inset_0_-2px_0_0_#BE185D]'
+                    : 'border-[#3A2518] bg-[#4A3222] text-[#EBDDC3] hover:bg-[#6D4C38]'
                 }`}
               >
-                <Icon
-                  size={22}
-                  strokeWidth={isActive ? 2.2 : 1.6}
-                />
+                <Icon className="h-5 w-5" />
                 <span>{label}</span>
+                {showBadge && (
+                  <span className="absolute -right-1 -top-1.5 border border-[#3A2518] bg-[#FACC15] px-1 text-[10px] font-bold leading-tight text-[#3A2518]">
+                    {sessionCount}
+                  </span>
+                )}
               </Link>
             </li>
           );

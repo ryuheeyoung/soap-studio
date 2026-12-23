@@ -1,4 +1,4 @@
-import type { LabelHTMLAttributes } from "react";
+import type { LabelHTMLAttributes } from 'react';
 
 /**
  * @component
@@ -6,19 +6,20 @@ import type { LabelHTMLAttributes } from "react";
  * @param {"default" | "sm"} props.variant - sm은 작은 인라인 레이블용
  */
 export interface FormLabelProps extends LabelHTMLAttributes<HTMLLabelElement> {
-  variant?: "default" | "sm";
+  variant?: 'default' | 'sm';
 }
 
-const variantClass: Record<NonNullable<FormLabelProps["variant"]>, string> = {
-  default: "text-sm font-medium text-zinc-700 dark:text-zinc-300",
-  sm: "block text-xs font-medium text-zinc-500 mb-1",
+const variantClass: Record<NonNullable<FormLabelProps['variant']>, string> = {
+  default: 'text-xs font-bold text-[#3A2518]',
+  sm: 'mb-1 block text-[11px] font-bold text-[#7A5641]',
 };
 
-export function FormLabel({ variant = "default", className = "", ...props }: FormLabelProps) {
+export function FormLabel({
+  variant = 'default',
+  className = '',
+  ...props
+}: FormLabelProps) {
   return (
-    <label
-      className={`${variantClass[variant]} ${className}`}
-      {...props}
-    />
+    <label className={`${variantClass[variant]} ${className}`} {...props} />
   );
 }

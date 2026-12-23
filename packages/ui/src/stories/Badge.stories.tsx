@@ -1,12 +1,13 @@
-import type { Meta, StoryObj } from "@storybook/react";
-import { Badge } from "../components/Badge";
+import { Badge } from '../components/Badge';
+
+import type { Meta, StoryObj } from '@storybook/react';
 
 const meta: Meta<typeof Badge> = {
-  title: "UI/Badge",
+  title: 'UI/Badge',
   component: Badge,
-  tags: ["autodocs"],
+  tags: ['autodocs'],
   argTypes: {
-    variant: { control: "select", options: ["default", "mp", "cp", "hp"] },
+    variant: { control: 'select', options: ['default', 'mp', 'cp', 'hp'] },
   },
 };
 export default meta;
@@ -14,26 +15,26 @@ export default meta;
 type Story = StoryObj<typeof Badge>;
 
 export const Default: Story = {
-  args: { variant: "default", children: "오일" },
+  args: { variant: 'default', children: '오일' },
 };
 
 export const MP: Story = {
-  args: { variant: "mp", children: "M&P" },
+  args: { variant: 'mp', children: 'MP' },
 };
 
 export const CP: Story = {
-  args: { variant: "cp", children: "CP" },
+  args: { variant: 'cp', children: 'CP' },
 };
 
 export const HP: Story = {
-  args: { variant: "hp", children: "HP" },
+  args: { variant: 'hp', children: 'HP' },
 };
 
 export const AllVariants: Story = {
   render: () => (
     <div className="flex items-center gap-2">
       <Badge variant="default">오일</Badge>
-      <Badge variant="mp">M&P</Badge>
+      <Badge variant="mp">MP</Badge>
       <Badge variant="cp">CP</Badge>
       <Badge variant="hp">HP</Badge>
     </div>
