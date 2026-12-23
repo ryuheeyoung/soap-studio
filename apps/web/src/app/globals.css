@@ -1,27 +1,115 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 @source "../../../../packages/ui/src";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fbf3e0;
+  --foreground: #3a2518;
+  --studio-card: #fffdf7;
+  --studio-wood: #5c3d2e;
+  --studio-wood-dark: #3a2518;
+  --studio-border: #4a3222;
+  --studio-muted: #7a5641;
+  --studio-pink: #ec4899;
+  --studio-pink-dark: #be185d;
+  --studio-herb: #2e8b57;
+  --studio-gold: #d97706;
+  --studio-danger: #e11d48;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-galmuri);
+  --font-mono: var(--font-galmuri);
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
+  background-image: radial-gradient(#e5d4b3 1px, transparent 1px);
+  background-size: 12px 12px;
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family:
+    var(--font-galmuri), ui-monospace, SFMono-Regular, Menlo, monospace;
+  -webkit-font-smoothing: none;
+}
+
+/* 16비트 픽셀 베벨 카드 */
+.px-box {
+  background-color: #fffdf7;
+  border: 2px solid #4a3222;
+  box-shadow:
+    inset -2px -2px 0 0 #ebddc3,
+    inset 2px 2px 0 0 #ffffff,
+    3px 3px 0 0 #4a3222;
+}
+
+.px-box-pink {
+  background-color: #fff5fa;
+  border: 2px solid #4a3222;
+  box-shadow:
+    inset -2px -2px 0 0 #f9c6df,
+    inset 2px 2px 0 0 #ffffff,
+    3px 3px 0 0 #4a3222;
+}
+
+.px-box-danger {
+  background-color: #fff1f3;
+  border: 2px solid #9f1239;
+  box-shadow:
+    inset -2px -2px 0 0 #fecdd3,
+    inset 2px 2px 0 0 #ffffff,
+    3px 3px 0 0 #9f1239;
+}
+
+.px-box-success {
+  background-color: #effbf3;
+  border: 2px solid #1e6b42;
+  box-shadow:
+    inset -2px -2px 0 0 #bce9cc,
+    inset 2px 2px 0 0 #ffffff,
+    3px 3px 0 0 #1e6b42;
+}
+
+/* 16비트 3D 픽셀 버튼 */
+.px-btn {
+  border: 2px solid #4a3222;
+  box-shadow:
+    inset -2px -2px 0 0 rgba(0, 0, 0, 0.16),
+    inset 2px 2px 0 0 rgba(255, 255, 255, 0.4),
+    2px 2px 0 0 #4a3222;
+  transition:
+    transform 0.06s ease,
+    box-shadow 0.06s ease;
+}
+
+.px-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset -1px -1px 0 0 rgba(0, 0, 0, 0.16),
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.4),
+    0 0 0 0 #4a3222;
+}
+
+/* 16비트 픽셀 입력창 */
+.px-input {
+  background-color: #fffdf7;
+  border: 2px solid #4a3222;
+  box-shadow: inset 2px 2px 0 0 #ebddc3;
+}
+
+.px-input:focus {
+  outline: none;
+  border-color: #ec4899;
+  box-shadow: inset 2px 2px 0 0 #fce7f3;
+}
+
+/* RPG HP바 스타일 재고 게이지 트랙 */
+.hp-track {
+  background-color: #e8d9bc;
+  border: 2px solid #4a3222;
+  box-shadow: inset 1px 1px 0 0 rgba(74, 50, 34, 0.18);
+}
+
+.pixel-svg {
+  shape-rendering: crispEdges;
 }

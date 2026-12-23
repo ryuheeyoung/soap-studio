@@ -1,8 +1,11 @@
-import { unstable_noStore as noStore } from "next/cache";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { getAllIngredients } from "@soap-studio/db/queries/ingredients";
-import StockAdjustPanel from "@/components/ingredients/StockAdjustPanel";
+import { unstable_noStore as noStore } from 'next/cache';
+import Link from 'next/link';
+
+import { ArrowLeft } from 'lucide-react';
+
+import { getAllIngredients } from '@soap-studio/db/queries/ingredients';
+
+import StockAdjustPanel from '@/components/ingredients/StockAdjustPanel';
 
 /**
  * @component
@@ -17,15 +20,17 @@ export default async function StockAdjustPage() {
       <div className="flex items-center gap-3">
         <Link
           href="/ingredients"
-          className="text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-200"
+          className="text-[#7A5641] transition hover:text-[#BE185D]"
         >
           <ArrowLeft size={18} />
         </Link>
-        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">재고 추가</h1>
+        <h1 className="text-lg font-bold text-[#3A2518]">재고 추가</h1>
       </div>
 
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        사용자 화면 계산기의 <strong className="text-zinc-700 dark:text-zinc-300">구매목록 복사 (JSON)</strong> 버튼으로 복사한 내용을 붙여넣으면 재고를 한 번에 추가할 수 있어요.
+      <p className="text-xs text-[#7A5641]">
+        사용자 화면 조합대의{' '}
+        <strong className="text-[#3A2518]">구매목록 복사 (JSON)</strong>{' '}
+        버튼으로 복사한 내용을 붙여넣으면 재고를 한 번에 추가할 수 있어요.
       </p>
 
       <StockAdjustPanel ingredients={ingredients} />

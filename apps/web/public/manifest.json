@@ -4,8 +4,8 @@
   "description": "수제비누 레시피 & 재료 관리",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fafafa",
-  "theme_color": "#18181b",
+  "background_color": "#FBF3E0",
+  "theme_color": "#5C3D2E",
   "orientation": "portrait",
   "icons": [
     {

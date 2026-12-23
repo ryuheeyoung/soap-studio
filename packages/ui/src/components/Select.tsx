@@ -1,25 +1,26 @@
-import type { SelectHTMLAttributes } from "react";
+import type { SelectHTMLAttributes } from 'react';
 
 /**
  * @component
- * @description 공통 select 드롭다운 컴포넌트
+ * @description 공통 16비트 select 드롭다운 컴포넌트
  * @param {"default" | "sm"} props.variant - 크기 변형
  */
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  variant?: "default" | "sm";
+  variant?: 'default' | 'sm';
 }
 
-const variantClass: Record<NonNullable<SelectProps["variant"]>, string> = {
+const variantClass: Record<NonNullable<SelectProps['variant']>, string> = {
   default:
-    "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:focus:ring-zinc-700",
-  sm: "rounded-md border border-zinc-200 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900",
+    'min-w-0 border-2 border-[#4A3222] bg-[#FFFDF7] px-3 py-2 text-xs text-[#3A2518] shadow-[inset_2px_2px_0_0_#EBDDC3] outline-none transition focus:border-[#EC4899]',
+  sm: 'min-w-0 border-2 border-[#4A3222] bg-[#FFFDF7] px-1.5 py-1.5 text-xs text-[#3A2518] shadow-[inset_2px_2px_0_0_#EBDDC3] outline-none focus:border-[#EC4899]',
 };
 
-export function Select({ variant = "default", className = "", ...props }: SelectProps) {
+export function Select({
+  variant = 'default',
+  className = '',
+  ...props
+}: SelectProps) {
   return (
-    <select
-      className={`${variantClass[variant]} ${className}`}
-      {...props}
-    />
+    <select className={`${variantClass[variant]} ${className}`} {...props} />
   );
 }
